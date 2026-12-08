@@ -7,6 +7,7 @@ body{font-family:"Public Sans",system-ui,Segoe UI,sans-serif;background:#dad3ea;
 [hidden]{display:none!important}
 button,input,select,textarea{font:inherit;color:inherit}
 .logo{height:28px;display:block;background:#fff}
+.companyLogo{width:auto;max-width:min(180px,100%);height:34px;object-fit:contain}
 #login{min-height:100vh;position:relative;display:flex;align-items:center;justify-content:center;padding:16px;background:#0b2a4a}
 .wall{position:fixed;inset:0;width:100%;height:100%}
 .lcard{position:relative;display:flex;width:100%;max-width:620px;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 18px 50px #0007}
@@ -122,6 +123,14 @@ td{border-bottom-color:#c3cad6}.card{border:1px solid #c3cad6}
 .legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:6px;font-size:12px}.legend i,.ctab i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
 .ctab{margin-top:8px;white-space:normal;font-size:12px}.ctab td{vertical-align:top}
 #sheet.a4{width:777px}#sheet.a4 .lh .ln{margin-left:155px}.grid>label.newrow{grid-column-start:1}@media(max-width:900px){.grid>label.newrow{grid-column-start:auto}}
+#fields>.buyer-contract-pair{grid-column:1/-1;display:grid;grid-template-columns:minmax(220px,1fr) minmax(180px,.7fr) 180px;gap:14px;align-items:start}
+#fields>.contract-pair{grid-column:1/-1;display:grid;grid-template-columns:220px 180px;gap:14px;align-items:start}
+#fields>.contract-pair label{min-width:0}
+#fields>.contract-pair input{min-width:0}
+#fields>.buyer-contract-pair label{min-width:0}
+#fields>.buyer-contract-pair input{min-width:0}
+@media(max-width:900px){#fields>.buyer-contract-pair{grid-template-columns:minmax(180px,1fr) minmax(160px,.8fr) 170px}}
+@media(max-width:520px){#fields>.buyer-contract-pair{grid-template-columns:1fr 1fr;gap:8px}#fields>.buyer-contract-pair>label:first-child{grid-column:1/-1}}
 tr.red{background:transparent}tr.red td{color:#d00000;background:transparent}tr.blue td{color:#0b45d9}tr.red td .btn,tr.blue td .btn{color:#fff}
 @media print{#sheet.a4{width:100%}}
 dialog.datebox{width:min(240px,92vw);margin-top:18vh;padding:12px}.datebox input{font-size:18px;text-align:center;letter-spacing:1px}
@@ -195,7 +204,7 @@ const today=()=>iso(new Date());
 const fyStart=d=>{d=String(d||'');const y=+d.slice(0,4);return +d.slice(5,7)>=4?y:y-1};
 const fyName=y=>`${y}-${y+1}`;
 const NOWFY=fyStart(today()), YEARS=[0,1,2,3,4,5,6].map(i=>NOWFY-i);
-const LOGO=()=>`<img class="logo" src="${$('#login .logo').src}" alt="Energypac">`;
+const LOGO=()=>`<img class="logo companyLogo" src="${esc(db.co.logo||$('#login .logo').src)}" alt="Company logo" onerror="this.onerror=null;this.src='logo.png'">`;
 
 /* ---------- shared Firestore storage ---------- */
 const KEY='eel-demo-v3';
@@ -217,7 +226,7 @@ const tariffDesc=code=>String(db.hsDesc[tariffCode(code)]||'');
 const validTariff=code=>/^\d{8}$/.test(String(code||''))&&(db.hs||[]).some(x=>tariffCode(x)===String(code));
 const LOGGED=['hs','hsDesc','ticker','rates','users','co','otpUrl'];
 const noSecrets=(k,v)=>['pw','salt','recovery'].includes(k)?undefined:v;
-const snap=()=>Object.fromEntries(LOGGED.map(k=>[k,JSON.stringify(k==='co'?Object.fromEntries(Object.entries(db.co||{}).filter(([field])=>field!=='logo')):db[k]??'',noSecrets)]));
+const snap=()=>Object.fromEntries(LOGGED.map(k=>[k,JSON.stringify(db[k]??'',noSecrets)]));
 let last=snap();
 let firestore=null,cloudReady=false,cloudWrites=0,pendingSnapshot=null,cloudQueue=Promise.resolve(),cloudCache={};
 function cloudStatus(mode,message=''){
@@ -260,6 +269,7 @@ function hydrateCloud(snapshot){
  if(hsCodes.length){hsCodes.sort((a,b)=>a.index-b.index);next.hs=hsCodes.flatMap(x=>x.values.map(tariffCode).filter(c=>/^\d{8}$/.test(c)));}
  if(Object.keys(hsDescriptions).length||hsCodes.length)next.hsDesc=hsDescriptions;
  Object.keys(next.data).forEach(bucket=>next.data[bucket].sort((a,b)=>a.order-b.order).forEach((item,index)=>next.data[bucket][index]=item.value));
+ if(next.co)next.co={...(db.co||{}),...next.co};
  db=Object.assign({},db,next,{data:next.data});
  db.data=db.data||{};
  db.hs=Array.isArray(db.hs)?db.hs.map(x=>typeof x==='object'?(x.code||x.no||''):x).filter(c=>/^\d{8}$/.test(c)):[];
@@ -463,7 +473,7 @@ const FORMS={
  pick:{pi:r=>{const p=find('Proforma Invoice','no',r.pi);return p?{pidate:p.date,client:p.client,applicant:partyText(p.client),currency:p.currency,value:p.total}:{}}},
  calc:r=>{r.client=firstLine(r.applicant);r.expDays=r.expiry?days(today(),r.expiry):'';r.shipDays=r.shipby?days(today(),r.shipby):'';r.salesVal=sum(live('Sales Invoice').filter(s=>(r.no&&(s.lcNo||s.ref)===r.no)||(r.pi&&(s.lcNo||s.ref)===r.pi)),s=>num(s.total));r.balance=r2(num(r.value)-r.salesVal);r.lcStatus=(num(r.value)>0&&r.balance<100)||(r.shipby&&days(r.shipby,today())>60)?'Closed':r.expiry&&r.expiry<today()?'Expired':'Open'}},
 'Sales Invoice':{cols:['no','date','salesType','client','total','totalInr','lcNo'],
- f:F(['no|Invoice No. & Packing List No.*','date|Invoice Date|date',S('salesType','Sales Type',['Export Leg','Import Leg','Domestic (India)','Merchant Trade']),'invType|Invoice Type|ro',{k:'applicant',l:'Applicant (Client) Name & Address',req:true,t:'addr',newRow:1},'consignee|Consigned to the order of|addr','notify1|Importer / Notify Party 1|addr','notify2|Notify Party 2 (optional)|addr',{k:'client',l:'Client',t:'ro',hide:()=>true},'buyer|Buyers Order No. & Date (= PI No.)|ro',...tradeFields([['contractNo','Contract No.',{t:'area',half:1}],['lcNo','LC No. / Agreement No.',{newRow:1,t:'combo',o:names('LC / Contract','no')}],['lcDate','Date',{t:'date'}],['masterLc','Master LC No.',{t:'text',compact:true}],['irc','IRC No.',{t:'ro'}],['bin','Importer BIN',{t:'ro'}],['tin','TIN',{t:'ro'}],['insurance','Insurance Company Name & Address with Insurance No. & Date',{t:'area',half:1,compact:true}],['contractDate','Contract Date',{t:'date'}]]),'lut|LUT No. & Date','supply|Place of Supply','vessel|Vessel / Flight No.','loadport|Port of Loading','discharge|Port of Discharge','delivery|Place of Delivery','precarriage|Pre-carriage by','receipt|Place of Receipt by Pre-carriage',S('origin','Country of Origin',COUNTRY),'incoterm|Terms of Delivery (Incoterms)','dest|Final Destination',{k:'marks',l:'Marks & Nos / Container No.',t:'area',compact:true},{k:'pkgs',l:'No & Kind of Pkgs',t:'area',compact:true},{...S('currency','Currency',CUR),hide:isExport},{k:'rate',l:'Rate to INR',t:'num',hide:isExport},'freight|Freight (Invoice Currency)|num',{k:'gsttype',l:'GST Type (Tax Invoice)',t:'sel',o:['IGST','SGST + CGST'],hide:isExport,auto:r=>isExport(r)?'':gstRule(r)},{k:'gstp',l:'GST %',t:'num',hide:isExport},{k:'challan',l:'Challan No.',t:'text',hide:isExport},{k:'challanDate',l:'Challan Date',t:'date',hide:isExport},{k:'vehicle',l:'Vehicle No.',t:'text',hide:isExport},{k:'boxdim',l:'Box Dimension',t:'text',hide:isExport},{k:'vendorCode',l:'Vendor Code',t:'text',hide:isExport},S('warehouse','Warehouse (stock out)',['Bonded Warehouse','Main Warehouse','C&F Custody']),'cpt|Total CPT Value|ro','fca|FCA Value (CPT - Freight)|ro','totalInr|Invoice Value (INR)|ro',{k:'narration',l:'Narration',t:'area',half:1}]),
+ f:F(['no|Invoice No. & Packing List No.*','date|Invoice Date|date',S('salesType','Sales Type',['Export Leg','Import Leg','Domestic (India)','Merchant Trade']),'invType|Invoice Type|ro',{k:'applicant',l:'Applicant (Client) Name & Address',req:true,t:'addr',newRow:1},'consignee|Consigned to the order of|addr','notify1|Importer / Notify Party 1|addr','notify2|Notify Party 2 (optional)|addr',{k:'client',l:'Client',t:'ro',hide:()=>true},'buyer|Buyers Order No. & Date (= PI No.)|ro', ...tradeFields( [['contractNo','Contract No.',{t:'text',newRow:1}],['contractDate','Contract Date',{t:'date'}],['lcNo','LC No. / Agreement No.',{newRow:1,t:'combo',o:names('LC / Contract','no')}],['lcDate','Date',{t:'date'}],['masterLc','Master LC No.',{t:'text',compact:true}],['irc','IRC No.',{t:'ro'}],['bin','Importer BIN',{t:'ro'}],['tin','TIN',{t:'ro'}],['insurance','Insurance Company Name & Address with Insurance No. & Date',{t:'area',half:1,compact:true}]]),'lut|LUT No. & Date','supply|Place of Supply','vessel|Vessel / Flight No.','loadport|Port of Loading','discharge|Port of Discharge','delivery|Place of Delivery','precarriage|Pre-carriage by','receipt|Place of Receipt by Pre-carriage',S('origin','Country of Origin',COUNTRY),'incoterm|Terms of Delivery (Incoterms)','dest|Final Destination',{k:'marks',l:'Marks & Nos / Container No.',t:'area',compact:true},{k:'pkgs',l:'No & Kind of Pkgs',t:'area',compact:true},{...S('currency','Currency',CUR),hide:isExport},{k:'rate',l:'Rate to INR',t:'num',hide:isExport},'freight|Freight (Invoice Currency)|num',{k:'gsttype',l:'GST Type (Tax Invoice)',t:'sel',o:['IGST','SGST + CGST'],hide:isExport,auto:r=>isExport(r)?'':gstRule(r)},{k:'gstp',l:'GST %',t:'num',hide:isExport},{k:'challan',l:'Challan No.',t:'text',hide:isExport},{k:'challanDate',l:'Challan Date',t:'date',hide:isExport},{k:'vehicle',l:'Vehicle No.',t:'text',hide:isExport},{k:'boxdim',l:'Box Dimension',t:'text',hide:isExport},{k:'vendorCode',l:'Vendor Code',t:'text',hide:isExport},S('warehouse','Warehouse (stock out)',['Bonded Warehouse','Main Warehouse','C&F Custody']),'cpt|Total CPT Value|ro','fca|FCA Value (CPT - Freight)|ro','totalInr|Invoice Value (INR)|ro',{k:'narration',l:'Narration',t:'area',half:1}]),
  items:[PROD(),...F(['itc|ITC HS Code (India)','hs|HS Code No. (Sales Country)']),UNITF(),...F(['qty|Qty|num','price|Unit Price|num','nett|Nett Wt (Kgs)|num','gross|Gross Wt (Kgs)|num','pack|Package'])],
  def:{salesType:'Export Leg',invType:'Commercial Invoice & Packing List',supply:'KOLKATA (INDIA)',vessel:'BY ROAD',loadport:'PETRAPOLE LCS (INDIA)',discharge:'BENAPOLE LAND PORT, BANGLADESH',delivery:'BENAPOLE LAND PORT, BANGLADESH',precarriage:'BY ROAD',receipt:'PETRAPOLE LCS (INDIA)',origin:'India',incoterm:'CPT BENAPOLE BY ROAD, BANGLADESH',dest:'DHAKA/BANGLADESH',warehouse:'Bonded Warehouse',currency:'USD'},
  pick:{currency:fillRate,salesType:r=>({gstp:r.salesType==='Domestic (India)'?18:''}),lcNo:r=>{const{pi:p,lc}=refs(r.lcNo);
@@ -532,9 +542,10 @@ const FORMS={
 const salesForm=FORMS['Sales Invoice'];
 salesForm.f=salesForm.f.filter(f=>f.k!=='insurance');
 const contractNoField=salesForm.f.find(f=>f.k==='contractNo');
-Object.assign(contractNoField,{t:'text',wide:1});delete contractNoField.half;
+Object.assign(contractNoField,{t:'text',half:1});delete contractNoField.wide;
 const contractDateIndex=salesForm.f.findIndex(f=>f.k==='contractDate');
 const contractDateField=salesForm.f.splice(contractDateIndex,1)[0];
+contractDateField.half=1;
 salesForm.f.splice(salesForm.f.findIndex(f=>f.k==='contractNo')+1,0,contractDateField);
 const lutIndex=salesForm.f.findIndex(f=>f.k==='lut');
 const lutField=salesForm.f.splice(lutIndex,1)[0];
@@ -778,7 +789,17 @@ function fill(r){
  if(page==='Data Entry (Logistics)'&&Array.isArray(r.items)){const items=r.items.length?r.items:((r.lr||r.lrdate||r.reporting||r.export||r.unload)?[{}]:[]);r={...r,items:items.map((i,n)=>({...i,lr:i.lr||(n===0?r.lr||'':''),lrdate:i.lrdate||(n===0?r.lrdate||'':''),reporting:i.reporting||(n===0?r.reporting||'':''),export:i.export||(n===0?r.export||'':''),unload:i.unload||(n===0?r.unload||'':'' )}))}}
  if(def.items3)r={...r,items3:poTerms(r)};
  if(def.f.some(f=>f.k==='applicant'&&f.t==='addr')){r={...r};if(!r.applicant&&r.client)r.applicant=partyText(r.client);if(r.consAddr){r.consigned=[r.consigned,r.consAddr].filter(Boolean).join('\n');r.consAddr=''}}
- const fieldMarkup=f=>`<label class="${f.full?'full':f.wide?'wide':f.half?'half':f.tall?'tall':f.newRow?'newrow':''}">${esc(f.l)}${f.req?' *':''}${control(f,'f_'+f.k,r[f.k]??'')}</label>`;
+ const labelMarkup=(f,value)=>`<label data-field="${esc(f.k)}">${esc(f.l)}${f.req?' *':''}${control(f,'f_'+f.k,value??'')}</label>`;
+ const fieldMarkup=f=>{
+  if(f.k==='buyer'){
+   const noField=def.f.find(x=>x.k==='contractNo');
+   const dateField=def.f.find(x=>x.k==='contractDate');
+   return `<div class="buyer-contract-pair">${labelMarkup(f,r[f.k]??'')}${noField?labelMarkup(noField,r.contractNo??''):''}${dateField?labelMarkup(dateField,r.contractDate??''):''}</div>`;
+  }
+  if(f.k==='contractDate')return '';
+  if(f.k==='contractNo')return '';
+  return `<label class="${f.full?'full':f.wide?'wide':f.half?'half':f.tall?'tall':f.newRow?'newrow':''}">${esc(f.l)}${f.req?' *':''}${control(f,'f_'+f.k,r[f.k]??'')}</label>`;
+ };
  $('#fields').innerHTML=def.f.filter(f=>!def.afterItems||!def.afterItems.includes(f.k)).map(fieldMarkup).join('');
  if(def.afterItems?.length)$('#afterItems').innerHTML=def.f.filter(f=>def.afterItems.includes(f.k)).map(fieldMarkup).join('');
  for(const f of def.f)if(f.auto&&r[f.k]!==undefined&&(r[f.k]||(r.id&&f.t!=='sel'))&&r[f.k]!==f.auto({...r,client:firstLine(r.applicant)||r.client}))$('#f_'+f.k).dataset.manual=1; /* keep a choice that differs from the rule */
@@ -1148,7 +1169,7 @@ function dataCards(){
 /* ---------- print formats ---------- */
 const ADDR=()=>`${db.co.address}, ${db.co.city}, ${db.co.state} - ${db.co.pin}, ${db.co.country}`;
 const nl=v=>esc(v).replace(/\n/g,'<br>');
-const printLogo=()=>db.co.logo?`<img class="plogo" src="${esc(db.co.logo)}" alt="Company logo">`:'<div class="plogo plogo-placeholder" role="img" aria-label="Company logo placeholder">LOGO</div>';
+const printLogo=()=>`<img class="plogo" src="${esc(db.co.logo||'logo.png')}" alt="Company logo" onerror="this.onerror=null;this.src='logo.png'">`;
 const head=()=>`${printLogo()}<div class="lh"><div class="ln co">${esc(db.co.name)}</div><div class="ln r">${esc(ADDR())}</div><div class="ln r">${esc(`IEC: ${db.co.iec} | GST: ${db.co.gst} | PAN: ${db.co.pan}`)}</div><div class="ln r">${esc([db.co.phone,db.co.email,db.co.email2].filter(Boolean).join(' | '))}</div></div>`;
 const withCompanyLogo=html=>/\bclass=["'][^"']*\bplogo(?:\s|["'])/i.test(html)?html:`<div class="company-logo-only">${printLogo()}<div class="ln export-logo-spacer" aria-hidden="true"></div></div>${html}`;
 const title=t=>`<div class="ln ttl">${esc(t)}</div>`;
@@ -2003,10 +2024,11 @@ function compressCompanyLogo(file){
  });
 }
 function formSettingsCard(){
- $('#companySettingsMount').insertAdjacentHTML('beforebegin',`<div class="card" id="formSettings">${LOGO()}<h2>Form Settings</h2><h3>Create Company Logo</h3><p>Create a simple company logo using the saved company name, initials and a brand colour.</p><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><label style="width:110px">Logo initials<input id="companyLogoInitials" maxlength="4" value="${esc(companyInitials(db.co.name))}"></label><label style="width:140px">Logo colour<input id="companyLogoColor" type="color" value="#1d5fd1"></label><img id="createdCompanyLogoPreview" alt="Created company logo preview" style="max-width:320px;max-height:90px;object-fit:contain" hidden></div><small id="companyLogoMakerStatus" aria-live="polite"></small><div class="btns"><button type="button" class="btn blue" id="createCompanyLogo">Create &amp; Save Logo</button></div><h3>Upload Company Logo</h3><p>PNG or JPG, maximum 2 MB. The saved logo appears on printed and exported forms.</p><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><img id="companyLogoPreview" alt="Company logo preview" style="max-width:180px;max-height:90px;object-fit:contain"${db.co.logo?` src="${esc(db.co.logo)}"`:' hidden'}><span id="companyLogoEmpty"${db.co.logo?' hidden':''}>No company logo uploaded.</span><input type="file" id="companyLogoFile" accept="image/png,image/jpeg" hidden><button type="button" class="btn blue" id="changeCompanyLogo">${db.co.logo?'Change Logo':'Upload Company Logo'}</button><button type="button" class="btn red" id="removeCompanyLogo"${db.co.logo?'':' hidden'}>Remove Logo</button></div></div>`);
+ $('#companySettingsMount').insertAdjacentHTML('beforebegin',`<div class="card" id="formSettings">${LOGO()}<h2>Form Settings</h2><h3>Create Company Logo</h3><p>Create a simple company logo using the saved company name, initials and a brand colour.</p><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><label style="width:110px">Logo initials<input id="companyLogoInitials" maxlength="4" value="${esc(companyInitials(db.co.name))}"></label><label style="width:140px">Logo colour<input id="companyLogoColor" type="color" value="#1d5fd1"></label><img id="createdCompanyLogoPreview" alt="Created company logo preview" style="max-width:320px;max-height:90px;object-fit:contain" hidden></div><small id="companyLogoMakerStatus" aria-live="polite"></small><div class="btns"><button type="button" class="btn blue" id="createCompanyLogo">Create &amp; Save Logo</button></div><h3>Upload Company Logo</h3><p>PNG or JPG, maximum 2 MB. The saved logo appears on active forms and printed/exported documents.</p><div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><img id="companyLogoPreview" alt="Company logo preview" style="max-width:180px;max-height:90px;object-fit:contain"${db.co.logo?` src="${esc(db.co.logo)}"`:' hidden'}><span id="companyLogoEmpty"${db.co.logo?' hidden':''}>No company logo uploaded.</span><input type="file" id="companyLogoFile" accept="image/png,image/jpeg" hidden><button type="button" class="btn blue" id="changeCompanyLogo">${db.co.logo?'Change Logo':'Upload Company Logo'}</button><button type="button" class="btn red" id="removeCompanyLogo"${db.co.logo?'':' hidden'}>Remove Logo</button></div></div>`);
  const file=$('#companyLogoFile'),update=()=>{
   const hasLogo=!!db.co.logo,preview=$('#companyLogoPreview');
   if(hasLogo){preview.src=db.co.logo;preview.hidden=false}else{preview.removeAttribute('src');preview.hidden=true}
+  $$('.companyLogo').forEach(image=>image.src=db.co.logo||$('#login .logo').src);
   $('#companyLogoEmpty').hidden=hasLogo;$('#changeCompanyLogo').textContent=hasLogo?'Change Logo':'Upload Company Logo';$('#removeCompanyLogo').hidden=!hasLogo;
  };
  $('#companyLogoInitials').oninput=e=>{e.target.dataset.customized='true';refreshCompanyLogoPreview()};
